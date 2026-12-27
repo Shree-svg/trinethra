@@ -6,7 +6,14 @@
 async function generateFromOllama(prompt) {
   try {
     const ollamaHost = process.env.OLLAMA_HOST || 'http://localhost:11434';
-    const response = await fetch(`${ollamaHost}/api/generate`, {
+    // Only ever call an http(s) Ollama endpoint (guards a mis-set env var
+    // turning this into a request to some other scheme/service).
+    const url = new URL('/api/generate', ollamaHost);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      throw new Error('OLLAMA_HOST must be an http(s) URL');
+    }
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(120000),
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'

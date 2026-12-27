@@ -23,8 +23,13 @@ function cleanLLMResponse(rawText) {
 router.post('/analyze', async (req, res) => {
   const { transcript } = req.body;
 
-  if (!transcript || typeof transcript !== 'string') {
+  if (!transcript || typeof transcript !== 'string' || !transcript.trim()) {
     return res.status(400).json({ error: 'A transcript string is required in the request body.' });
+  }
+  // Bound LLM cost / context-stuffing: a supervisor-call transcript is far
+  // shorter than this.
+  if (transcript.length > 20000) {
+    return res.status(413).json({ error: 'Transcript is too long (max 20000 characters).' });
   }
 
   const prompt = buildPrompt(transcript);
@@ -44,11 +49,11 @@ router.post('/analyze', async (req, res) => {
     }
   }
 
-  console.error('All JSON parsing attempts failed. Raw response was:', lastRawResponse);
-  return res.status(500).json({
-    error: 'Failed to retrieve a parseable JSON response from the LLM after retries.',
-    details: lastError ? lastError.message : 'Unknown error',
-    rawResponse: lastRawResponse
+  // Log server-side only; never echo the raw LLM output / internal error
+  // (prompt-injection payloads and backend detail) back to the caller.
+  console.error('All JSON parsing attempts failed:', lastError && lastError.message);
+  return res.status(502).json({
+    error: 'Failed to retrieve a parseable JSON response from the LLM after retries.'
   });
 });
 
